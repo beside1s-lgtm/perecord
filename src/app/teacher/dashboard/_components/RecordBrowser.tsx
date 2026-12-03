@@ -38,7 +38,7 @@ import { FileDown, Printer, Calendar as CalendarIcon, BookOpen, Trash2, Loader2,
 import { useToast } from '@/hooks/use-toast';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { cn } from '@/lib/utils';
+import { cn, exportToZip } from '@/lib/utils';
 import { format } from 'date-fns';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
@@ -101,6 +101,7 @@ export default function RecordBrowser({
   ]);
   const [isPapsExportDialogOpen, setIsPapsExportDialogOpen] = useState(false);
   const [selectedExportFactors, setSelectedExportFactors] = useState<string[]>(PAPS_EXPORT_FACTOR_KEYS);
+  const [papsExportSplitMode, setPapsExportSplitMode] = useState<'single' | 'byClass'>('single');
 
 
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
@@ -362,6 +363,14 @@ export default function RecordBrowser({
     return factorKey;
   };
 
+  const canSplitPapsByClass = selectedClubId === 'all' && (gradeFilter === 'all' || classNumFilter === 'all');
+
+  const papsClassGroupCount = useMemo(() => {
+    if (!canSplitPapsByClass || sortedPapsData.length === 0) return 0;
+    const keys = new Set(sortedPapsData.map(r => `${r['학년']}-${r['반']}`));
+    return keys.size;
+  }, [canSplitPapsByClass, sortedPapsData]);
+
   const handleOpenPapsExportDialog = () => {
     if (sortedPapsData.length === 0) {
       toast({
@@ -372,6 +381,7 @@ export default function RecordBrowser({
       return;
     }
     setSelectedExportFactors(PAPS_EXPORT_FACTOR_KEYS);
+    setPapsExportSplitMode('single');
     setIsPapsExportDialogOpen(true);
   };
 
@@ -399,7 +409,7 @@ export default function RecordBrowser({
     return { headers, rows };
   };
 
-  const handleConfirmPapsExcelDownload = () => {
+  const handleConfirmPapsExcelDownload = async () => {
     if (selectedExportFactors.length === 0) {
       toast({
         variant: 'destructive',
@@ -410,7 +420,48 @@ export default function RecordBrowser({
     }
 
     const { rows } = buildSelectedPapsExportData();
-    const fileName = `PAPS_종합_현황_${viewType}_${new Date().toISOString().split('T')[0]}.xlsx`;
+    const targetDate = dateFilter && dateFilter !== 'latest' ? dateFilter : new Date();
+    const schoolYear = targetDate.getMonth() + 1 >= 3 ? targetDate.getFullYear() : targetDate.getFullYear() - 1;
+
+    if (canSplitPapsByClass && papsExportSplitMode === 'byClass') {
+      const grouped = new Map<string, { grade: string; classNum: string; data: Record<string, any>[] }>();
+      rows.forEach(row => {
+        const g = String(row['학년'] ?? '');
+        const c = String(row['반'] ?? '');
+        const key = `${g}-${c}`;
+        if (!grouped.has(key)) {
+          grouped.set(key, { grade: g, classNum: c, data: [] });
+        }
+        grouped.get(key)!.data.push(row);
+      });
+
+      const sortedGroups = Array.from(grouped.values()).sort((a, b) => {
+        const gDiff = (parseInt(a.grade) || 0) - (parseInt(b.grade) || 0);
+        if (gDiff !== 0) return gDiff;
+        return (parseInt(a.classNum) || 0) - (parseInt(b.classNum) || 0);
+      });
+
+      const zipFiles = sortedGroups.map(group => ({
+        name: `${schoolYear}학년도-${group.grade}학년-${group.classNum}반-PAPS.xlsx`,
+        data: group.data,
+      }));
+
+      const zipFileName = gradeFilter === 'all'
+        ? `${schoolYear}학년도-전체학년-학급별-PAPS.zip`
+        : `${schoolYear}학년도-${gradeFilter}학년-학급별-PAPS.zip`;
+
+      await exportToZip(zipFileName, zipFiles);
+      setIsPapsExportDialogOpen(false);
+      toast({
+        title: 'ZIP 다운로드 시작',
+        description: `${zipFiles.length}개 학급 파일을 ZIP으로 묶어 다운로드합니다.`,
+      });
+      return;
+    }
+
+    const fileName = selectedClubId !== 'all'
+      ? `${schoolYear}학년도-${sportsClubs.find(c => c.id === selectedClubId)?.name || '클럽'}-PAPS등급.xlsx`
+      : `${schoolYear}학년도-${gradeFilter === 'all' ? '전체학년' : `${gradeFilter}학년`}-${classNumFilter === 'all' ? '전체반' : `${classNumFilter}반`}-PAPS등급.xlsx`;
     exportToExcel(fileName, rows);
     setIsPapsExportDialogOpen(false);
     toast({
@@ -2142,6 +2193,42 @@ export default function RecordBrowser({
                   );
                 })}
               </div>
+
+              {canSplitPapsByClass && (
+                <div className="space-y-2 pt-1">
+                  <div className="text-xs font-semibold text-foreground">
+                    엑셀 파일 저장 방식
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPapsExportSplitMode('single')}
+                      className={cn(
+                        "flex items-center justify-between rounded-md border px-3 py-2 text-left text-xs transition-colors",
+                        papsExportSplitMode === 'single'
+                          ? "border-primary bg-primary/10 font-semibold text-primary"
+                          : "border-border hover:bg-muted/50"
+                      )}
+                    >
+                      <span>전체 한 파일로 다운로드 (.xlsx)</span>
+                      <span className="text-[11px] text-muted-foreground">1개 파일</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPapsExportSplitMode('byClass')}
+                      className={cn(
+                        "flex items-center justify-between rounded-md border px-3 py-2 text-left text-xs transition-colors",
+                        papsExportSplitMode === 'byClass'
+                          ? "border-primary bg-primary/10 font-semibold text-primary"
+                          : "border-border hover:bg-muted/50"
+                      )}
+                    >
+                      <span>학급별로 나누어 ZIP 다운로드 (.zip)</span>
+                      <span className="text-[11px] text-muted-foreground">총 {papsClassGroupCount}개 파일</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <DialogFooter className="flex-row justify-end gap-2 sm:gap-2">
