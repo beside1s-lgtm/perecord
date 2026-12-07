@@ -9,7 +9,7 @@ import { ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Respons
 import { Wand2, Trophy, Loader2, Info, LayoutDashboard } from 'lucide-react';
 import type { Student, MeasurementRecord, MeasurementItem, ItemStatistics } from '@/lib/types';
 import { cn } from '@/lib/utils';
-import { getPapsGrade, getCustomItemGrade } from '@/lib/paps';
+import { getPapsGrade, getCustomItemGrade, getLevelEvaluationLabel } from '@/lib/paps';
 
 interface GrowthRecordTabProps {
   records: MeasurementRecord[];
@@ -65,7 +65,7 @@ export function GrowthRecordTab({
         studentsToDisplay = Object.values(itemStats.gradeStats)
             .flatMap(g => g.topRanks)
             .sort((a, b) => {
-                if (item.recordType === 'time' || item.recordType === 'level') return a.value - b.value;
+                if (item.recordType === 'time') return a.value - b.value;
                 return b.value - a.value;
             })
             .slice(0, 3);
@@ -115,6 +115,8 @@ export function GrowthRecordTab({
           unit: item.unit, 
           grade: myGrade || 5,
           avgGrade: avgGrade || 5,
+          evalLabel: item.recordType === 'level' ? getLevelEvaluationLabel(latest.value) : null,
+          avgEvalLabel: item.recordType === 'level' ? getLevelEvaluationLabel(average) : null,
           priority 
         };
       })
@@ -206,8 +208,9 @@ export function GrowthRecordTab({
                         formatter={(value: number, name: string, props: any) => {
                           const isAvg = name === '학년 평균';
                           const raw = isAvg ? props.payload.rawAverage : props.payload.rawRecord;
+                          const evalLabel = isAvg ? props.payload.avgEvalLabel : props.payload.evalLabel;
                           const grade = isAvg ? props.payload.avgGrade : props.payload.grade;
-                          return [`${raw}${props.payload.unit} (${grade}등급)`, name];
+                          return [`${raw}${props.payload.unit} (${evalLabel || `${grade}등급`})`, name];
                         }}
                       />
                       <Legend verticalAlign="top" align="right" height={36} iconType="circle" />
@@ -239,7 +242,7 @@ export function GrowthRecordTab({
                           "font-black px-3 py-0.5 rounded-full text-[10px]", 
                           data.grade <= 2 ? "bg-green-500" : data.grade === 3 ? "bg-amber-500" : "bg-destructive"
                         )}>
-                          {data.grade}등급
+                          {data.evalLabel || `${data.grade}등급`}
                         </Badge>
                       )}
                     </div>

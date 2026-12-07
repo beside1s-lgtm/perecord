@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { calculateRanks } from "@/lib/store";
 import { Student, MeasurementItem, MeasurementRecord, SportsClub } from "@/lib/types";
+import { getLevelEvaluationLabel } from "@/lib/paps";
 import {
   Card,
   CardContent,
@@ -220,11 +221,7 @@ export default function Ranking({
               studentNum: student.studentNum,
               value:
                 itemInfo.recordType === "level"
-                  ? rankInfo.value === 1
-                    ? "상"
-                    : rankInfo.value === 2
-                    ? "중"
-                    : "하"
+                  ? `${rankInfo.value}${itemInfo.unit} (${getLevelEvaluationLabel(rankInfo.value) || '-'})`
                   : `${rankInfo.value}${itemInfo.unit}`,
             };
           })

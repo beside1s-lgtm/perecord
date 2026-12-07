@@ -471,7 +471,7 @@ export const updateItemStatistics = async (school: string, itemName: string, stu
         const studentValues = Object.values(latestRecords);
         if (studentValues.length === 0) continue;
 
-        if (itemInfo.recordType === 'time' || itemInfo.recordType === 'level') {
+        if (itemInfo.recordType === 'time') {
             studentValues.sort((a, b) => a.value - b.value);
         } else {
             studentValues.sort((a, b) => b.value - a.value);
@@ -574,7 +574,7 @@ export const calculateRanks = (school: string, allItems: MeasurementItem[], allR
         if (gA !== gB) return gA - gB;
         return a.value - b.value;
       });
-    } else if (item.recordType === 'time' || item.recordType === 'level') { 
+    } else if (item.recordType === 'time') { 
       studentValues.sort((a, b) => a.value - b.value); 
     } else { 
       studentValues.sort((a, b) => b.value - a.value); 

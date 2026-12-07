@@ -4,7 +4,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { exportToExcel, getQuizResultsBySchool, getQuizAssignments, deleteRecordsByDateAndItem, getSchoolByName } from '@/lib/store';
 import type { Student, MeasurementItem, MeasurementRecord, QuizResult, QuizAssignment, SportsClub, MeasurementPeriod } from '@/lib/types';
-import { getPapsGrade, calculatePapsScore, getCustomItemGrade } from '@/lib/paps';
+import { getPapsGrade, calculatePapsScore, getCustomItemGrade, getLevelEvaluationLabel } from '@/lib/paps';
 import { calculateRanks } from '@/lib/store';
 import {
   Card,
@@ -786,11 +786,15 @@ export default function RecordBrowser({
       const rankInfo = latestRecord ? itemRanks.find(r => r.studentId === student.id && r.value === latestRecord.value) : null;
       
       let recordGrade: number | null = null;
+      let evalGrade: string | null = null;
       if (latestRecord) {
         if (itemInfo.isPaps) {
           recordGrade = getPapsGrade(itemInfo.name, student, latestRecord.value);
         } else {
           recordGrade = getCustomItemGrade(itemInfo, latestRecord.value);
+          if (itemInfo.recordType === 'level') {
+            evalGrade = getLevelEvaluationLabel(latestRecord.value);
+          }
         }
       }
 
@@ -801,7 +805,7 @@ export default function RecordBrowser({
         height: latestRecord?.height,
         weight: latestRecord?.weight,
         recordGrade, 
-        evalGrade: null,
+        evalGrade,
         itemScores: {},
         targetItemNames: [],
         rank: rankInfo ? rankInfo.rank : null,
@@ -834,7 +838,11 @@ export default function RecordBrowser({
             : '-';
         }
         else if (colKey === 'evalGrade') rawVal = (student as any).evalGrade || '-';
-        else if (colKey === 'recordGrade') rawVal = (student as any).recordGrade ? `${(student as any).recordGrade}등급` : '-';
+        else if (colKey === 'recordGrade') {
+          rawVal = selectedItemInfo?.recordType === 'level'
+            ? ((student as any).evalGrade || '-')
+            : ((student as any).recordGrade ? `${(student as any).recordGrade}등급` : '-');
+        }
         else if (colKey.startsWith('sub_')) {
           const subName = colKey.replace('sub_', '');
           const score = (student as any).itemScores?.[subName];
@@ -1226,7 +1234,9 @@ export default function RecordBrowser({
 
       const recordLabel = itemInfo?.name === '체질량지수(BMI)' ? 'BMI' : '기록';
       row[recordLabel] = (s as any).value !== undefined ? `${(s as any).value}${itemInfo?.unit || ''}` : '-';
-      row['등급'] = (s as any).recordGrade ? `${(s as any).recordGrade}등급` : '-';
+      row['등급'] = itemInfo?.recordType === 'level'
+        ? ((s as any).evalGrade || '-')
+        : ((s as any).recordGrade ? `${(s as any).recordGrade}등급` : '-');
       row['순위'] = (s as any).rank ? `${(s as any).rank}등` : '-';
       
       return row;
@@ -1264,7 +1274,11 @@ export default function RecordBrowser({
           : '-';
       }
       else if (colKey === 'evalGrade') rawVal = (student as any).evalGrade || '-';
-      else if (colKey === 'recordGrade') rawVal = (student as any).recordGrade ? `${(student as any).recordGrade}등급` : '-';
+      else if (colKey === 'recordGrade') {
+        rawVal = selectedItemInfo?.recordType === 'level'
+          ? ((student as any).evalGrade || '-')
+          : ((student as any).recordGrade ? `${(student as any).recordGrade}등급` : '-');
+      }
       else if (colKey.startsWith('sub_')) {
         const subName = colKey.replace('sub_', '');
         const score = (student as any).itemScores?.[subName];
@@ -2113,7 +2127,19 @@ export default function RecordBrowser({
                                                       </>
                                                     )}
                                                     <TableCell className="p-1 text-center font-bold whitespace-nowrap text-[11px] sm:text-xs">{(s as any).value !== undefined && (s as any).value !== null ? `${(s as any).value}${allItems.find(i => i.name === selectedItem)?.unit || ''}`: '-'}</TableCell>
-                                                    <TableCell className="p-1 text-center whitespace-nowrap text-[11px] sm:text-xs">{(s as any).recordGrade ? `${(s as any).recordGrade}등급` : '-'}</TableCell>
+                                                    <TableCell className="p-1 text-center whitespace-nowrap text-[11px] sm:text-xs">
+                                                      {selectedItemInfo?.recordType === 'level' ? (
+                                                        (s as any).evalGrade === '잘함' ? (
+                                                          <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px] px-1.5 py-0 font-bold">잘함</Badge>
+                                                        ) : (s as any).evalGrade === '보통' ? (
+                                                          <Badge className="bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30 text-[10px] px-1.5 py-0 font-bold">보통</Badge>
+                                                        ) : (s as any).evalGrade === '노력요함' ? (
+                                                          <Badge className="bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 text-[10px] px-1.5 py-0 font-bold">노력요함</Badge>
+                                                        ) : '-'
+                                                      ) : (
+                                                        (s as any).recordGrade ? `${(s as any).recordGrade}등급` : '-'
+                                                      )}
+                                                    </TableCell>
                                                     <TableCell className="p-1 text-center whitespace-nowrap text-[11px] sm:text-xs">{(s as any).rank ? `${(s as any).rank}/${(s as any).totalRanked}` : '-'}</TableCell>
                                                 </>
                                             )}
